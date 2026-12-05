@@ -4,7 +4,7 @@ version = "0.2.1"
 description = "Safely export Traefik ACME certificates for other applications"
 requires-python = ">=3.13"
 license = "MIT"
-dependencies = ["cryptography>=50.0.2,<51"]
+dependencies = ["cryptography>=50.0.2,<52"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
