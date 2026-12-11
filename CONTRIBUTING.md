@@ -20,7 +20,8 @@ and confirm you have the right to contribute it. Be respectful and provide actio
 
 1. Review tests, dependency audit and container smoke test on the intended commit.
 2. Update the project version, CHANGELOG.md and `docs/releases/vX.Y.Z.md` for the release.
-3. Merge the tested change with the exact merge commit title `release: vX.Y.Z`.
+3. Title the pull request `release: vX.Y.Z` and merge it with any method: the default merge
+   commit, a squash (`release: vX.Y.Z (#N)`) or a direct commit titled `release: vX.Y.Z`.
    The pipeline checks for an existing tag before publishing `X.Y.Z`; after image verification
    it creates the Git tag and GitHub release with the release notes and image digest.
    The release token only has repository contents write permission in the final release job.

@@ -176,7 +176,8 @@ docker build --pull --no-cache -t acme-to-files:local .
 
 `latest` follows tested/scanned `main`; `sha-<full-commit-sha>` tracks its most recent build.
 `build-<run-id>-<attempt>` is a candidate tag and is not a deployment channel. A release commit
-named `release: vX.Y.Z` on `main` publishes `X.Y.Z`, then creates the Git tag and GitHub release
+named `release: vX.Y.Z` on `main` (also as a squash title `release: vX.Y.Z (#N)`, or a GitHub
+merge commit of a pull request titled `release: vX.Y.Z`) publishes `X.Y.Z`, then creates the Git tag and GitHub release
 after anonymous pull verification. A manually pushed `vX.Y.Z` tag also publishes `X.Y.Z` and `X.Y`.
 Existing release tags are checked before publishing a new release commit to prevent overwrites.
 Pin a deployment **image digest** for controlled rollouts, or use `latest` to receive new

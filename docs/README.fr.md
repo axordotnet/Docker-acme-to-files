@@ -117,7 +117,8 @@ Image : `ghcr.io/axordotnet/docker-acme-to-files:latest`, Linux AMD64 et ARM64.
 `latest` suit `main` après les tests et les scans. Le Compose Vault utilise ce canal pour recevoir
 les reconstructions de sécurité au prochain téléchargement/redéploiement. Un tag de version ou
 un digest de déploiement reste fixe et nécessite une mise à jour explicite.
-Un commit `release: vX.Y.Z` sur `main` publie la version `X.Y.Z`, puis crée son tag Git et sa
+Un commit `release: vX.Y.Z` sur `main` (ou la fusion, quelle que soit la méthode, d'une PR
+intitulée `release: vX.Y.Z`) publie la version `X.Y.Z`, puis crée son tag Git et sa
 release GitHub après validation du téléchargement public. Un tag Git poussé manuellement
 `vX.Y.Z` déclenche également la publication de l'image correspondante.
 La CI vérifie aussi que l'image peut être téléchargée sans connexion ; si GHCR a créé le package
