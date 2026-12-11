@@ -100,14 +100,31 @@ are not validated. Atomic visibility is not a guarantee against power-loss durab
 | — | `PFX_PASSWORD` | Optional; takes priority over the password file |
 | `--interval` | `POLL_INTERVAL` | `30` seconds; range 1–86400 |
 | `--once` | — | Export once; exit 0 on success, 1 on export error |
-| `--no-pfx` | — | Omit PFX; password file not required |
-| `--combined-pem` | — | Include key + chain in one PEM |
+| `--no-pfx` | `NO_PFX` | `false`; omit PFX, password not required |
+| `--combined-pem` | `COMBINED_PEM` | `false`; include key + chain in one PEM |
+| `--skip-expired` | `SKIP_EXPIRED` | `false`; leave out expired entries instead of blocking the export |
+| `--expiry-warning-days` | `EXPIRY_WARNING_DAYS` | `14`; log a warning below this many days; `0` disables |
 | `--healthcheck` | — | Exit 0 if last validation succeeded and is recent |
 
 Password: 12–4096 bytes, no NUL. File passwords have trailing CR/LF removed.
 Environment passwords are encoded as UTF-8 and preserved exactly (including spaces/newlines).
 Use a randomly generated password. File password changes are detected at the next poll.
 No plaintext password CLI argument is accepted.
+Boolean environment flags accept `true`/`false`, `1`/`0`, `yes`/`no` or `on`/`off`; any other
+value stops the container with exit code 2. A CLI flag always enables the option.
+
+### Expired and expiring certificates
+
+Traefik keeps certificates of domains removed from its configuration in `acme.json`, where they
+eventually expire. By default an expired entry blocks the whole snapshot and the previous export
+is retained. With `SKIP_EXPIRED=true` (or `--skip-expired`), entries whose supplied chain contains
+an expired certificate are left out of the new generation with a warning; every other validation
+error still blocks the export, and a snapshot without any valid entry is still rejected.
+
+Certificates expiring within `EXPIRY_WARNING_DAYS` (default 14, below Traefik's 30-day renewal
+window) are logged as warnings, because they usually indicate a failing renewal. Unchanged
+warnings are repeated once a day rather than at each poll. Warnings name the resolver and domain
+only.
 
 ### Vault / environment injection
 
@@ -206,7 +223,7 @@ token as part of the deployment configuration.
 Input, password and destination mounts must be controlled by trusted administrators.
 This is a certificate exporter, not a trust-store verifier: supplied adjacent chain signatures
 are checked, but CA trust, revocation and online status are not. No CA certificates are downloaded.
-An expired entry blocks the whole snapshot. The last export may itself eventually expire;
+An expired entry blocks the whole snapshot unless `SKIP_EXPIRED` is enabled. The last export may itself eventually expire;
 health monitoring does not extend its validity. File mode checks depend on the host filesystem.
 
 Private keys are necessarily exported unencrypted for PEM consumers. A PFX password does not

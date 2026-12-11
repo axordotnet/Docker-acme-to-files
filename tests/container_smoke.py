@@ -81,6 +81,7 @@ def main():
         "assert importlib.util.find_spec('ensurepip') is None",
     )
     environment_smoke()
+    flags_smoke()
 
 
 def environment_smoke():
@@ -119,6 +120,39 @@ def environment_smoke():
         docker(*command, "--no-pfx", env={**env, "PFX_PASSWORD": ""})
         assert not pfx.exists()
     print("Vault environment, exact password, precedence, recreation and --no-pfx passed")
+
+
+def flags_smoke():
+    """Environment flags: skip a stale expired entry, omit PFX and warn about near expiry."""
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        source, output = root / "input", root / "output"
+        source.mkdir()
+        output.mkdir()
+        (source / "acme.json").write_text(json.dumps({"letsencrypt": {"Certificates": [
+            make_entry(domain="old.example.test", expired=True), make_entry(),
+        ]}}))
+        command = [
+            "run", "--rm", "--read-only", "--network", "none", "--cap-drop", "ALL",
+            "--security-opt", "no-new-privileges:true",
+            "--user", f"{os.getuid()}:{os.getgid()}", "--tmpfs", "/tmp:mode=1777",  # noqa: S108
+            "--mount", f"type=bind,src={source},dst=/input,readonly",
+            "--mount", f"type=bind,src={output},dst=/output",
+            "--env", "NO_PFX=true", "--env", "SKIP_EXPIRED=true",
+            "acme-to-files:test", "--once",
+        ]
+        result = docker(*command)
+        logs = result.stdout + result.stderr
+        current = output / "current/letsencrypt"
+        assert (current / "example.test/fullchain.pem").is_file()
+        assert not (current / "example.test/bundle.pfx").exists()
+        assert not (current / "old.example.test").exists()
+        assert "Skipped expired certificate letsencrypt/old.example.test" in logs
+        assert "letsencrypt/example.test expires in" in logs
+        invalid = [("SKIP_EXPIRED=maybe" if arg == "SKIP_EXPIRED=true" else arg) for arg in command]
+        result = docker(*invalid, check=False)
+        assert result.returncode == 2
+    print("NO_PFX, SKIP_EXPIRED and expiry warning environment flags passed")
 
 
 if __name__ == "__main__":

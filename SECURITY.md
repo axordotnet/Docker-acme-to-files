@@ -27,6 +27,7 @@ PFX files, passwords or certificate account records. Use generated test certific
 - Cryptographic parsing uses PyCA cryptography. Supplied chain signatures and validity periods
   are checked, but no trust-store, revocation or network-based validation is performed.
 - Invalid snapshots preserve previous data; previous data can expire and must be monitored.
+- `SKIP_EXPIRED` only omits expired entries; every other validation failure still blocks export.
 - Publication uses atomic rename of a symlink on a local Linux filesystem. Consumers must
   resolve the generation once when opening related files to avoid a renewal-time read race.
 - Python dependencies are audited in CI. Trivy reports image CVEs and blocks fixable HIGH/CRITICAL

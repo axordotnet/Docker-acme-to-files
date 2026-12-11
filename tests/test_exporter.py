@@ -17,6 +17,7 @@ from cryptography.x509.oid import NameOID
 from acme_to_files.app import (
     ExportError,
     component,
+    env_flag,
     healthcheck,
     parse_snapshot,
     password_from_file,
@@ -112,6 +113,56 @@ def test_key_mismatch():
 def test_expired():
     with pytest.raises(ExportError, match="expired"):
         parse_snapshot(snapshot(make_entry(expired=True)), PASSWORD)
+
+
+def test_skip_expired_keeps_valid_entries():
+    raw = json.dumps({"letsencrypt": {"Certificates": [
+        make_entry(domain="old.example.test", expired=True), make_entry(domain="example.test"),
+    ]}}).encode()
+    warnings = []
+    files, count = parse_snapshot(raw, PASSWORD, skip_expired=True, warnings=warnings)
+    assert count == 1
+    assert "letsencrypt/example.test/certificate.cert" in files
+    assert not any(path.startswith("letsencrypt/old.example.test/") for path in files)
+    assert warnings == ["Skipped expired certificate letsencrypt/old.example.test"]
+
+
+def test_skip_expired_still_rejects_snapshot_without_valid_entry():
+    with pytest.raises(ExportError, match="No certificates"):
+        parse_snapshot(snapshot(make_entry(expired=True)), PASSWORD, skip_expired=True)
+
+
+def test_skip_expired_does_not_hide_other_errors():
+    entry = make_entry(expired=True)
+    entry["key"] = "not base64!"
+    with pytest.raises(ExportError, match="base64"):
+        parse_snapshot(snapshot(entry), PASSWORD, skip_expired=True)
+
+
+@pytest.mark.parametrize(("days", "expected"), [(0, 0), (6, 0), (8, 1), (30, 1)])
+def test_expiry_warning(days, expected):
+    warnings = []
+    parse_snapshot(snapshot(make_entry()), None, warn_days=days, warnings=warnings)
+    assert len(warnings) == expected
+    assert all("letsencrypt/example.test expires in" in warning for warning in warnings)
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    (None, False), ("", False), ("0", False), ("false", False), ("Off", False),
+    ("1", True), ("true", True), (" YES ", True), ("on", True),
+])
+def test_env_flag(monkeypatch, value, expected):
+    if value is None:
+        monkeypatch.delenv("SKIP_EXPIRED", raising=False)
+    else:
+        monkeypatch.setenv("SKIP_EXPIRED", value)
+    assert env_flag("SKIP_EXPIRED") is expected
+
+
+def test_env_flag_rejects_unknown_value(monkeypatch):
+    monkeypatch.setenv("SKIP_EXPIRED", "maybe")
+    with pytest.raises(ValueError, match="SKIP_EXPIRED"):
+        env_flag("SKIP_EXPIRED")
 
 
 def test_san_mismatch():
