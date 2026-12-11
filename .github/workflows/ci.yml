@@ -89,8 +89,15 @@ jobs:
           version = tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version']
           if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
               raise SystemExit('Expected a stable semantic version')
-          title = os.environ.get('HEAD_MESSAGE', '').split('\n', 1)[0]
-          enabled = os.environ['GITHUB_REF'] == 'refs/heads/main' and title == f'release: v{version}'
+          # Accept a plain or squash commit title ("release: vX.Y.Z (#N)") and a GitHub merge
+          # commit whose first body line is the pull request title "release: vX.Y.Z".
+          lines = [line.strip() for line in os.environ.get('HEAD_MESSAGE', '').splitlines()]
+          body = [line for line in lines[1:] if line]
+          release = re.compile(rf'release: v{re.escape(version)}(?: \(#[0-9]+\))?')
+          title = lines[0] if lines else ''
+          if re.fullmatch(r'Merge pull request #[0-9]+ from \S+', title) and body:
+              title = body[0]
+          enabled = os.environ['GITHUB_REF'] == 'refs/heads/main' and bool(release.fullmatch(title))
           if enabled and not pathlib.Path(f'docs/releases/v{version}.md').is_file():
               raise SystemExit('Missing versioned release notes')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
