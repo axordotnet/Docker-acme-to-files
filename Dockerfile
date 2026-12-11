@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
-FROM python:3.15-slim-bookworm@sha256:498829c717b1e59fc42f0e7865eafe4e04ca0f70a3769d4ae70ba218df54507c AS dependencies
+FROM python:3.15-slim-trixie@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS dependencies
 WORKDIR /build
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir --only-binary=:all: --target=/dependencies -r requirements.txt
 
-FROM python:3.15-slim-bookworm@sha256:498829c717b1e59fc42f0e7865eafe4e04ca0f70a3769d4ae70ba218df54507c
+FROM python:3.15-slim-trixie@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 # Refresh Debian security packages on each uncached scheduled build.
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \

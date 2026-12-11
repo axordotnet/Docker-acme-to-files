@@ -14,7 +14,7 @@ import sys
 import tempfile
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from cryptography import x509
@@ -25,7 +25,10 @@ from cryptography.hazmat.primitives.serialization import pkcs12
 
 LOG = logging.getLogger("acme-to-files")
 MAX_INPUT = 32 * 1024 * 1024
+WARNING_REPEAT = 24 * 3600
 STOP = threading.Event()
+TRUE_VALUES = {"1", "true", "yes", "on"}
+FALSE_VALUES = {"", "0", "false", "no", "off"}
 
 
 class ExportError(Exception):
@@ -61,8 +64,25 @@ def decode(value):
         raise ExportError("Invalid base64 certificate or key") from exc
 
 
-def parse_snapshot(raw, password, combined=False):
-    """Validate every entry before returning any output; never export ACME account keys."""
+def env_flag(name):
+    value = os.environ.get(name, "").strip().lower()
+    if value in TRUE_VALUES:
+        return True
+    if value in FALSE_VALUES:
+        return False
+    raise ValueError(f"{name} must be one of: true, false, 1, 0, yes, no, on, off")
+
+
+def parse_snapshot(raw, password, combined=False, skip_expired=False, warn_days=0,
+                   warnings=None):
+    """Validate every entry before returning any output; never export ACME account keys.
+
+    Returns the files to publish and the number of exported certificates. With skip_expired,
+    entries whose chain contains an expired certificate are left out instead of blocking the
+    whole snapshot. Operator notices (skipped or soon-expiring entries) are appended to warnings.
+    """
+    if warnings is None:
+        warnings = []
     try:
         data = json.loads(raw)
     except (ValueError, UnicodeError) as exc:
@@ -71,6 +91,7 @@ def parse_snapshot(raw, password, combined=False):
         raise ExportError("Expected Traefik v2/v3 resolver storage")
     files = {}
     count = 0
+    exported = 0
     now = datetime.now(UTC)
     for resolver, store in data.items():
         resolver_name = component(resolver)
@@ -95,6 +116,9 @@ def parse_snapshot(raw, password, combined=False):
                 key = ser.load_pem_private_key(decode(entry.get("key")), password=None)
                 if not certs or not isinstance(key, (rsa.RSAPrivateKey, ec.EllipticCurvePrivateKey)):
                     raise ExportError("Expected an RSA or EC certificate and private key")
+                if skip_expired and any(now >= cert.not_valid_after_utc for cert in certs):
+                    warnings.append(f"Skipped expired certificate {prefix}")
+                    continue
                 leaf = certs[0]
                 public_format = (ser.Encoding.DER, ser.PublicFormat.SubjectPublicKeyInfo)
                 if leaf.public_key().public_bytes(*public_format) != key.public_key().public_bytes(
@@ -117,6 +141,12 @@ def parse_snapshot(raw, password, combined=False):
                 expected_names = {domain["main"].lower(), *(s.lower() for s in sans)}
                 if not expected_names <= actual_names:
                     raise ExportError("Domain metadata does not match certificate SANs")
+                expiry = min(cert.not_valid_after_utc for cert in certs)
+                if warn_days and expiry - now < timedelta(days=warn_days):
+                    warnings.append(
+                        f"Certificate {prefix} expires in {(expiry - now).days} day(s) on "
+                        f"{expiry:%Y-%m-%d %H:%M} UTC; check Traefik renewal"
+                    )
                 pem = [cert.public_bytes(ser.Encoding.PEM) for cert in certs]
                 private = key.private_bytes(
                     ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption()
@@ -132,12 +162,13 @@ def parse_snapshot(raw, password, combined=False):
                         domain["main"].encode(), key, leaf, certs[1:],
                         ser.BestAvailableEncryption(password),
                     )
+                exported += 1
             except (ValueError, TypeError, UnsupportedAlgorithm, InvalidSignature,
                     x509.ExtensionNotFound) as exc:
                 raise ExportError("Invalid certificate, chain, or private key") from exc
     if not files:
         raise ExportError("No certificates found; keeping the previous export")
-    return files, count
+    return files, exported
 
 
 def write_private(path, content):
@@ -226,13 +257,21 @@ def healthcheck(path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    try:
+        flags = {name: env_flag(name) for name in ("NO_PFX", "COMBINED_PEM", "SKIP_EXPIRED")}
+    except ValueError as exc:
+        parser.error(str(exc))
     parser.add_argument("--source", default=os.getenv("ACME_SOURCE", "/input/acme.json"))
     parser.add_argument("--output", default=os.getenv("OUTPUT_DIR", "/output"))
     parser.add_argument("--password-file", default=os.getenv("PFX_PASSWORD_FILE"))
     parser.add_argument("--interval", type=int, default=os.getenv("POLL_INTERVAL", "30"))
     parser.add_argument("--once", action="store_true")
-    parser.add_argument("--no-pfx", action="store_true")
-    parser.add_argument("--combined-pem", action="store_true")
+    parser.add_argument("--no-pfx", action="store_true", default=flags["NO_PFX"])
+    parser.add_argument("--combined-pem", action="store_true", default=flags["COMBINED_PEM"])
+    parser.add_argument("--skip-expired", action="store_true", default=flags["SKIP_EXPIRED"])
+    parser.add_argument(
+        "--expiry-warning-days", type=int, default=os.getenv("EXPIRY_WARNING_DAYS", "14")
+    )
     parser.add_argument("--healthcheck", action="store_true")
     args = parser.parse_args(argv)
     health = Path("/tmp/acme-to-files-health.json")  # noqa: S108
@@ -244,6 +283,8 @@ def main(argv=None):
         return 2
     if args.interval < 1 or args.interval > 86400:
         parser.error("--interval must be between 1 and 86400 seconds")
+    if not 0 <= args.expiry_warning_days <= 365:
+        parser.error("--expiry-warning-days must be between 0 and 365")
     output = Path(args.output)
     source = Path(args.source)
     if source.resolve().is_relative_to(output.resolve()):
@@ -267,6 +308,7 @@ def main(argv=None):
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: STOP.set())
     previous = None
+    last_warnings = (None, 0.0)
     with lock:
         while not STOP.is_set():
             success = False
@@ -274,12 +316,25 @@ def main(argv=None):
                 raw = read_limited(source, MAX_INPUT)
                 password = None if args.no_pfx else resolve_password(args.password_file)
                 # Revalidate even unchanged data so expiry is reflected in health.
-                files, count = parse_snapshot(raw, password, args.combined_pem)
+                warnings = []
+                files, count = parse_snapshot(
+                    raw, password, args.combined_pem, args.skip_expired,
+                    args.expiry_warning_days, warnings,
+                )
                 digest = hashlib.sha256(raw + b"\x00" + (password or b"")).digest()
                 if digest != previous or not (output / "current").is_dir():
                     publish(output, files)
                     previous = digest
                     LOG.info("Exported %d certificate(s)", count)
+                # Repeat unchanged notices once a day rather than at every poll.
+                notices = tuple(sorted(warnings))
+                if notices and (notices != last_warnings[0]
+                                or time.monotonic() - last_warnings[1] >= WARNING_REPEAT):
+                    for notice in notices:
+                        LOG.warning("%s", notice)
+                    last_warnings = (notices, time.monotonic())
+                elif not notices:
+                    last_warnings = (None, 0.0)
                 success = True
             except ExportError as exc:
                 LOG.error("%s", exc)

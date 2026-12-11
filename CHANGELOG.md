@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 — 2026-12-12
+
+- Add opt-in `SKIP_EXPIRED` / `--skip-expired` to leave out stale expired entries that Traefik
+  keeps for removed domains, instead of blocking the whole export.
+- Log a warning, repeated daily, for certificates expiring within `EXPIRY_WARNING_DAYS` (default 14).
+- Add `NO_PFX` and `COMBINED_PEM` environment equivalents; reject invalid boolean values.
+- Move the runtime image from Debian 12 (bookworm) to Debian 13 (trixie).
+- Update cryptography to 51.0.1, the pinned Python 3.15 base digest, ruff and docker/setup-buildx-action.
+
 ## 0.2.1 — 2026-11-12
 
 - Pin the Python multi-platform base digest and check dependency updates daily, including weekends.

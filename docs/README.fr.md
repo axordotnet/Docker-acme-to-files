@@ -80,10 +80,25 @@ lecture seule pour détecter aussi les remplacements de fichier. Le mot de passe
 nécessite de recréer le conteneur. `--no-pfx` permet une sortie PEM sans secret.
 `--once` réalise un export puis termine avec un code de retour exploitable.
 
+Options également disponibles par variable d'environnement (`true`/`false`, `1`/`0`, `yes`/`no`,
+`on`/`off` ; toute autre valeur arrête le conteneur avec le code 2) :
+
+| Option | Variable | Défaut |
+| --- | --- | --- |
+| `--no-pfx` | `NO_PFX` | `false` |
+| `--combined-pem` | `COMBINED_PEM` | `false` |
+| `--skip-expired` | `SKIP_EXPIRED` | `false` ; ignore les entrées expirées au lieu de bloquer l'export |
+| `--expiry-warning-days` | `EXPIRY_WARNING_DAYS` | `14` ; avertit sous ce nombre de jours, `0` désactive |
+
 Tout le fichier est validé avant publication : correspondance clé/certificat, dates, domaines
 et signatures entre les éléments de chaîne fournis. Une erreur conserve le dernier export
-et rend le conteneur unhealthy. Une entrée expirée bloque tout l'export. Cette validation ne
-vérifie ni la confiance d'une autorité racine, ni la révocation.
+et rend le conteneur unhealthy. Une entrée expirée bloque tout l'export, sauf avec
+`SKIP_EXPIRED=true` : Traefik conserve dans `acme.json` les certificats des domaines retirés de sa
+configuration, qui finissent par expirer. Ces entrées sont alors omises avec un avertissement ;
+toute autre erreur bloque toujours l'export, et un fichier sans aucune entrée valide est rejeté.
+Un certificat expirant dans moins de `EXPIRY_WARNING_DAYS` jours (14 par défaut) est signalé dans
+les journaux, une fois par jour s'il ne change pas : c'est souvent le signe d'un renouvellement
+Traefik en échec. Cette validation ne vérifie ni la confiance d'une autorité racine, ni la révocation.
 
 Une nouvelle génération remplace atomiquement le lien `current`. La génération active et
 la précédente sont conservées. Réserver entièrement la destination à cet outil. Monter le

@@ -17,6 +17,9 @@ services:
       OUTPUT_DIR: /output
       PFX_PASSWORD_FILE: /run/secrets/pfx_password
       POLL_INTERVAL: "30"
+      # Leave out stale expired entries that Traefik keeps for removed domains.
+      SKIP_EXPIRED: "false"
+      EXPIRY_WARNING_DAYS: "14"
     volumes:
       # Mount the directory, so atomic replacement of acme.json is detected.
       - type: bind
