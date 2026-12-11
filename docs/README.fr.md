@@ -111,9 +111,19 @@ Privilégier une destination locale Linux : les comportements NFS/SMB ne sont pa
 Surveiller la santé Docker et l'expiration des certificats ; Docker ne redémarre pas un service
 simplement parce qu'il est unhealthy. Le dernier export conservé peut finir par expirer.
 
+## Mise à jour
+
+Les notes de version sont dans [CHANGELOG.md](../CHANGELOG.md) et sur la page des releases GitHub.
+Le passage en 0.3.0 ne demande aucune modification de configuration : fichiers produits, droits
+et UID par défaut sont inchangés. Des avertissements peuvent apparaître pour les certificats qui
+expirent dans moins de 14 jours (`EXPIRY_WARNING_DAYS=0` pour les désactiver). Si une ancienne
+entrée expirée bloquait l'export, activer `SKIP_EXPIRED=true`. Télécharger la nouvelle image et
+recréer le conteneur : `docker compose pull && docker compose up -d`.
+
 ## Image et maintenance
 
-Image : `ghcr.io/axordotnet/docker-acme-to-files:latest`, Linux AMD64 et ARM64.
+Image : `ghcr.io/axordotnet/docker-acme-to-files:latest`, Linux AMD64 et ARM64, basée sur
+`python:3.15-slim-trixie` (Debian 13) depuis la 0.3.0 (Debian 12 bookworm auparavant).
 `latest` suit `main` après les tests et les scans. Le Compose Vault utilise ce canal pour recevoir
 les reconstructions de sécurité au prochain téléchargement/redéploiement. Un tag de version ou
 un digest de déploiement reste fixe et nécessite une mise à jour explicite.
