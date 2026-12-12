@@ -19,6 +19,9 @@ services:
       OUTPUT_DIR: /output
       PFX_PASSWORD: "${PFX_PASSWORD:?Inject PFX_PASSWORD from your Vault}"
       POLL_INTERVAL: "30"
+      # Leave out stale expired entries that Traefik keeps for removed domains.
+      SKIP_EXPIRED: "false"
+      EXPIRY_WARNING_DAYS: "14"
     volumes:
       - type: bind
         source: ${ACME_SOURCE_DIR:-./input}

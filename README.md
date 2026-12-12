@@ -167,6 +167,15 @@ using the same output. Configuration/lock errors exit with code 2. Watch mode re
 failures and becomes unhealthy while retaining the last export; Docker does not automatically
 restart a container solely because it is unhealthy. Monitor health and certificate expiry.
 
+## Upgrading
+
+Release notes are in [CHANGELOG.md](CHANGELOG.md) and on the GitHub releases page. Moving to
+0.3.0 needs no configuration change: output files, permissions and the default UID are unchanged.
+New warnings may appear in the logs for certificates expiring within 14 days; set
+`EXPIRY_WARNING_DAYS=0` to silence them. If an old expired entry kept the export blocked, enable
+`SKIP_EXPIRED=true` (see [Expired and expiring certificates](#expired-and-expiring-certificates)).
+Pull the new image and recreate the container: `docker compose pull && docker compose up -d`.
+
 ## Image tags and builds
 
 ```sh
@@ -177,14 +186,15 @@ docker build --pull --no-cache -t acme-to-files:local .
 `latest` follows tested/scanned `main`; `sha-<full-commit-sha>` tracks its most recent build.
 `build-<run-id>-<attempt>` is a candidate tag and is not a deployment channel. A release commit
 named `release: vX.Y.Z` on `main` (also as a squash title `release: vX.Y.Z (#N)`, or a GitHub
-merge commit of a pull request titled `release: vX.Y.Z`) publishes `X.Y.Z`, then creates the Git tag and GitHub release
-after anonymous pull verification. A manually pushed `vX.Y.Z` tag also publishes `X.Y.Z` and `X.Y`.
+merge commit of a pull request titled `release: vX.Y.Z`) publishes `X.Y.Z`, then creates the
+Git tag and GitHub release after anonymous pull verification. A manually pushed `vX.Y.Z` tag also publishes `X.Y.Z` and `X.Y`.
 Existing release tags are checked before publishing a new release commit to prevent overwrites.
 Pin a deployment **image digest** for controlled rollouts, or use `latest` to receive new
 builds when pulling/recreating your container. Versioned releases are not overwritten by
-scheduled rebuilds: deployments pinned to `0.2.0` or another version do not follow `latest`.
+scheduled rebuilds: deployments pinned to `0.3.0` or another version do not follow `latest`.
 
-The Python base is pinned by multi-platform digest. Dependabot checks Docker tags/digests,
+The image is based on `python:3.15-slim-trixie` (Debian 13) since 0.3.0; earlier releases used
+Debian 12 (bookworm). The Python base is pinned by multi-platform digest. Dependabot checks Docker tags/digests,
 Python dependencies and Actions every day (including weekends) at 04:00 Europe/Paris and
 opens PRs; these still require a successful CI and merge. Digest pinning does not prevent
 updates, but an unmerged digest PR means the old Python interpreter remains in use.
@@ -224,8 +234,8 @@ token as part of the deployment configuration.
 Input, password and destination mounts must be controlled by trusted administrators.
 This is a certificate exporter, not a trust-store verifier: supplied adjacent chain signatures
 are checked, but CA trust, revocation and online status are not. No CA certificates are downloaded.
-An expired entry blocks the whole snapshot unless `SKIP_EXPIRED` is enabled. The last export may itself eventually expire;
-health monitoring does not extend its validity. File mode checks depend on the host filesystem.
+An expired entry blocks the whole snapshot unless `SKIP_EXPIRED` is enabled. The last export
+may itself eventually expire; health monitoring does not extend its validity. File mode checks depend on the host filesystem.
 
 Private keys are necessarily exported unencrypted for PEM consumers. A PFX password does not
 replace filesystem protections. Back up exports only with access controls and encryption.
